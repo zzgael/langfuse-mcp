@@ -368,7 +368,7 @@ def test_fetch_trace_without_observations_reads_root_io_by_id(v4_state):
     assert trace["input"] == {"question": "where is my order?"}
     assert trace["metadata"] == {"route": "support"}
     rows_call, root_call = client.api.observations.calls[:2]
-    assert rows_call["trace_id"] == "t_1" and rows_call["fields"] == V2_TRACE_COST_FIELDS
+    assert _filters(rows_call) == [{"type": "string", "column": "traceId", "operator": "=", "value": "t_1"}] and rows_call["fields"] == V2_TRACE_COST_FIELDS
     assert {f["column"]: f["value"] for f in _filters(root_call)} == {"id": "t_1_root", "traceId": "t_1"}
 
 
@@ -403,7 +403,7 @@ def test_fetch_observations_page_two_works_on_v2(v4_state):
     )
 
     assert [obs["id"] for obs in result["data"]] == ["t_1_root"]
-    assert client.api.observations.calls[-1]["trace_id"] == "t_1"
+    assert {f["column"] for f in _filters(client.api.observations.calls[-1])} == {"traceId", "startTime"}
     assert client.api.legacy.observations_v1.last_get_many_kwargs is None
 
 
@@ -575,3 +575,21 @@ def test_get_observations_v2_method_needs_cursor_and_filter():
     )
     v3_shape = SimpleNamespace(api=SimpleNamespace(observations_v_2=SimpleNamespace(get_many=cursor_and_filter)))
     assert _compat.get_observations_v2_method(v3_shape) is cursor_and_filter
+
+
+def test_cloud_user_sessions(v4_state):
+    from langfuse_mcp.__main__ import get_user_sessions
+
+    _add_trace(v4_state.langfuse_client, "t_1", minutes=1)
+    result = asyncio.run(get_user_sessions(FakeContext(v4_state), "user_a", 60, False, "compact"))
+    assert "s_a" in str(result["data"])
+    assert v4_state.langfuse_client.api.observations.calls
+
+
+def test_cloud_single_observation(v4_state):
+    from langfuse_mcp.__main__ import fetch_observation
+
+    _add_trace(v4_state.langfuse_client, "t_1", minutes=1)
+    result = asyncio.run(fetch_observation(FakeContext(v4_state), "t_1_gen", "compact"))
+    assert "t_1_gen" in str(result["data"])
+    assert v4_state.langfuse_client.api.observations.calls

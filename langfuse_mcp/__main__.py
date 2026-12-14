@@ -941,6 +941,20 @@ def _v2_request(
     ``filters`` and passes no other filter params.
     """
     kwargs: dict[str, Any] = {key: value for key, value in params.items() if value is not None}
+    if "trace_id" in kwargs:
+        filters = list(filters or [])
+        for key, column in (
+            ("trace_id", "traceId"),
+            ("name", "name"),
+            ("user_id", "userId"),
+            ("type", "type"),
+            ("parent_observation_id", "parentObservationId"),
+        ):
+            if key in kwargs:
+                filters.append({"type": "string", "column": column, "operator": "=", "value": kwargs.pop(key)})
+        for key, operator in (("from_start_time", ">="), ("to_start_time", "<=")):
+            if key in kwargs:
+                filters.append({"type": "datetime", "column": "startTime", "operator": operator, "value": _v2_timestamp(kwargs.pop(key))})
     kwargs["limit"] = limit
     if cursor:
         kwargs["cursor"] = cursor
